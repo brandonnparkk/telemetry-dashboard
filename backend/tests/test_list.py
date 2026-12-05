@@ -2,10 +2,12 @@ import pytest
 
 from tests.helpers import add
 
+
 def ids(response):
     return [item["id"] for item in response.json()["items"]]
 
-def test_newest_first_with_id_tie_breaker(client): # R1, A6
+
+def test_newest_first_with_id_tie_breaker(client):  # R1, A6
     a = add(client, timestamp="2026-12-04T09:00:00Z")
     b = add(client, timestamp="2026-12-04T11:00:00Z")
     c = add(client, satelliteId="SAT-2", timestamp="2026-12-04T11:00:00Z")  # same time as b
@@ -21,6 +23,7 @@ def test_newest_first_with_id_tie_breaker(client): # R1, A6
     assert [page[0] for page in pages] == newest_first
     assert ids(client.get("/telemetry")) == newest_first
 
+
 def test_filters_combine(client):  # R2
     add(client, satelliteId="SAT-1", timestamp="2026-12-04T09:00:00Z")
     add(client, satelliteId="SAT-2", timestamp="2026-12-04T09:00:00Z")
@@ -35,6 +38,7 @@ def test_filters_combine(client):  # R2
     response = client.get("/telemetry", params={"satelliteId": "SAT-1", "status": "critical"})
     assert ids(response) == [critical["id"]]
     assert response.json()["total"] == 1
+
 
 def test_satellite_filter_is_exact(client):  # R2
     add(client, satelliteId="SAT-1")
@@ -54,6 +58,7 @@ def test_pagination(client):  # R14
     body = response.json()
     assert len(body["items"]) == 20
     assert (body["total"], body["limit"], body["offset"]) == (120, 50, 100)
+
 
 @pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 501}, {"offset": -1}])
 def test_bad_page_params_are_422(client, params):  # R14
