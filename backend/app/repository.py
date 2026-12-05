@@ -1,12 +1,33 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal, get_args
 
 from sqlmodel import Session, col, func, select
 
 from app.models import Telemetry
 
-SortField = Literal["timestamp", "altitude", "velocity"]  # A7
+# API sort names (camelCase) and the column each one sorts by. The router's
+# Literal rejects any other name with 422, so a lookup here can't miss.
+SortField = Literal[  # A7
+    "timestamp",
+    "altitude",
+    "velocity",
+    "batteryTemperature",
+    "solarPanelOutput",
+    "signalStrength",
+    "contactWindow",
+]
+SORT_COLUMNS: dict[SortField, Any] = {
+    "timestamp": Telemetry.timestamp,
+    "altitude": Telemetry.altitude,
+    "velocity": Telemetry.velocity,
+    "batteryTemperature": Telemetry.battery_temperature,
+    "solarPanelOutput": Telemetry.solar_panel_output,
+    "signalStrength": Telemetry.signal_strength,
+    "contactWindow": Telemetry.contact_window,
+}
+# Fails at import if the Literal and the dict drift apart.
+assert set(get_args(SortField)) == SORT_COLUMNS.keys()
 SortOrder = Literal["asc", "desc"]
 
 
@@ -31,7 +52,7 @@ def list_readings(
     total = session.exec(select(func.count()).select_from(query.subquery())).one()
 
     # id breaks ties, so pages are stable when two rows share a sort value (A6).
-    sort_col, id_col = col(getattr(Telemetry, sort)), col(Telemetry.id)
+    sort_col, id_col = col(SORT_COLUMNS[sort]), col(Telemetry.id)
     if order == "desc":
         query = query.order_by(sort_col.desc(), id_col.desc())
     else:
