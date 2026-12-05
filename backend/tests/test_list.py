@@ -72,6 +72,28 @@ def test_sort_by_altitude(client):  # R15
     assert [item["altitude"] for item in response.json()["items"]] == [500, 700, 900]
 
 
-@pytest.mark.parametrize("params", [{"sort": "status"}, {"order": "up"}])
+# Three distinct values per field, all inside the healthy band (health.THRESHOLDS).
+NEW_SORT_FIELDS = {
+    "batteryTemperature": [25, 5, 15],
+    "solarPanelOutput": [1800, 300, 900],
+    "signalStrength": [-90, -105, -100],
+    "contactWindow": [14, 6, 9],
+}
+
+
+@pytest.mark.parametrize("field", NEW_SORT_FIELDS)
+def test_sort_by_other_data_points(client, field):  # R15
+    values = NEW_SORT_FIELDS[field]
+    for hour, value in zip([9, 10, 11], values, strict=True):
+        add(client, timestamp=f"2026-12-04T{hour:02d}:00:00Z", **{field: value})
+    for order, expected in [("asc", sorted(values)), ("desc", sorted(values, reverse=True))]:
+        response = client.get("/telemetry", params={"sort": field, "order": order})
+        assert response.status_code == 200
+        assert [item[field] for item in response.json()["items"]] == expected
+
+
+@pytest.mark.parametrize(
+    "params", [{"sort": "status"}, {"sort": "battery_temperature"}, {"order": "up"}]
+)
 def test_bad_sort_params_are_422(client, params):  # R15
     assert client.get("/telemetry", params=params).status_code == 422

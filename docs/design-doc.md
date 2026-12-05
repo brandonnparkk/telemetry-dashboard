@@ -116,7 +116,7 @@ All JSON, with camelCase field names. Times are ISO 8601 UTC and must end in `Z`
 
 | Method | Path | Request | Response | Errors |
 |---|---|---|---|---|
-| GET | `/telemetry` | `satelliteId`, `status`, `sort` (`timestamp\|altitude\|velocity`), `order` (`asc\|desc`), `limit` (1–500, default 50), `offset` (≥ 0) | 200 `{items: Reading[], total, limit, offset}` | 422 |
+| GET | `/telemetry` | `satelliteId`, `status`, `sort` (`timestamp\|altitude\|velocity\|batteryTemperature\|solarPanelOutput\|signalStrength\|contactWindow`), `order` (`asc\|desc`), `limit` (1–500, default 50), `offset` (≥ 0) | 200 `{items: Reading[], total, limit, offset}` | 422 |
 | POST | `/telemetry` | `{satelliteId, timestamp, altitude, velocity, batteryTemperature, solarPanelOutput, signalStrength, contactWindow, status}` | 201 `Reading` | 409, 422 |
 | POST | `/telemetry/evaluate` | the same body without `status` | 200 `{status, pointHealth}` | 422 |
 | GET | `/telemetry/{id}` | | 200 `Reading` | 404, 422 |
