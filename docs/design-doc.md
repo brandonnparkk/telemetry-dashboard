@@ -1,6 +1,6 @@
 # Design: Satellite Telemetry Dashboard
 
-**Status:** Draft · **Author:** Brandon Park · **Last updated:** 2026-12-04 · **Requirements:** [requirements.md](requirements.md)
+**Status:** Approved · **Author:** Brandon Park · **Last updated:** 2026-12-04 · **Requirements:** [prd.md](prd.md)
 
 ## Overview
 
