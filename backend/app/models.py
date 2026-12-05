@@ -4,9 +4,17 @@ from pydantic import NaiveDatetime
 from sqlalchemy import JSON, CheckConstraint, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
+"""
+Model defines how a reading is stored in the database.
+"""
+
 
 class Telemetry(SQLModel, table=True):
-    """One reading: one satellite at one timestamp. Can never be updated.(A3)"""
+    """
+    One reading: one satellite at one timestamp. Can never be updated.(A3)
+    The SQLModel uses table=True, which doesn't validate anything when you create it.
+    This is exactly why the validation rules are set in the schema.py file.
+    """
 
     __table_args__ = (
         # A5: The index used by the satellite filter and the "previous reading" lookup
