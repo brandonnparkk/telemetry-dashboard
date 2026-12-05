@@ -54,7 +54,7 @@ One table. Readings are immutable (A3), so there's no `updated_at` and no update
 
 ```
 telemetry
-  id                   INTEGER PRIMARY KEY AUTOINCREMENT   -- never reused (sqlite_autoincrement=True)
+  id                   CHAR(32) PRIMARY KEY                 -- UUID; app generates uuid4, so never reused
   satellite_id         TEXT     NOT NULL
   timestamp            DATETIME NOT NULL                    -- UTC; app re-attaches tz on read
   altitude             REAL NOT NULL   -- km
@@ -134,7 +134,7 @@ All JSON, with camelCase field names. Times are ISO 8601 UTC and must end in `Z`
 - **A status mismatch returns 422, not 409** (R8). The fix is to change a field in the body, and 422 puts the error on `status` with the expected value in `msg`, so the form handles it like any other field error.
 - **A duplicate returns 409** (R13). The body is valid; it clashes with a stored reading.
 - **Deleting a missing reading returns 404, not 204** (R11). The client learns the reading was already gone, and the form treats that as success (R20).
-- **`/telemetry/evaluate` is a POST** even though it stores nothing. It takes a body of eight fields, which doesn't fit a query string. It's declared before `/telemetry/{id}`, and `id` is an `int`, so the routes can't collide.
+- **`/telemetry/evaluate` is a POST** even though it stores nothing. It takes a body of eight fields, which doesn't fit a query string. It's declared before `/telemetry/{id}`, and the routes can't collide: `id` is a UUID, so FastAPI rejects "evaluate" as an id with 422, and evaluate is a POST while `/telemetry/{id}` serves only GET and DELETE.
 - **`/health`** is for the Docker healthcheck. It isn't a requirement, and it reads nothing.
 
 ### Frontend
