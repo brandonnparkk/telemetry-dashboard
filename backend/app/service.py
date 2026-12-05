@@ -47,11 +47,16 @@ def evaluate_reading(session: Session, m: Measurements) -> tuple[dict[str, Healt
 
 
 def create_reading(
-    session: Session, m: Measurements, claimed_status: Health | None = None
+    session: Session,
+    m: Measurements,
+    claimed_status: Health | None = None,
+    *,
+    log: bool = True,
 ) -> Telemetry:
     """
     Store a reading. The POST route passes the client's status to check if it's valid (R8).
     The seed passes None and stores the status based on what health evaluates to.
+    The seed also passes log=False, so startup logs one summary line, not 200.
     """
     points, status = evaluate_reading(session, m)
     if claimed_status is not None and claimed_status != status:
@@ -79,14 +84,15 @@ def create_reading(
     # reads back the row from the database and reloads them right away
     session.refresh(row)
 
-    unhealthy = {name: h for name, h in points.items() if h != "healthy"}
-    logger.info(
-        "created reading id=%s satellite=%s status=%s unhealthy=%s",
-        row.id,
-        row.satellite_id,
-        status,
-        unhealthy,
-    )
+    if log:
+        unhealthy = {name: h for name, h in points.items() if h != "healthy"}
+        logger.info(
+            "created reading id=%s satellite=%s status=%s unhealthy=%s",
+            row.id,
+            row.satellite_id,
+            status,
+            unhealthy,
+        )
     return row
 
 
