@@ -7,7 +7,7 @@
 A REST API and a React dashboard for viewing, filtering, adding and deleting satellite telemetry readings. Operators use it to see which satellites need attention. Two decisions shape everything:
 
 - **The server owns health.** One pure Python function works out each data point's health and the satellite's status, with hysteresis(hysteresis is a design pattern where a system's state or output depends on both its current input and its recent history—most commonly implemented as dual thresholds (a deadband) to stop noisy signals from causing rapid toggling) so values near a boundary don't flap. The API rejects a reading whose `status` disagrees with that function, and the form asks the API for the status instead of working it out itself.
-- **The store is SQLite in memory, behind one process-wide write lock.** That gives the brief's in-memory storage plus a unique constraint, SQL sorting and an atomic "read the previous reading, then insert" step.
+- **The store is SQLite in memory, behind one process-wide lock that every request holds.** That gives the brief's in-memory storage plus a unique constraint, SQL sorting and an atomic "read the previous reading, then insert" step.
 
 Built with FastAPI, SQLModel and SQLite on the backend, and React 19, TypeScript, Vite and Tailwind on the frontend.
 
@@ -24,18 +24,18 @@ Browser (React + TS, :5173)
    │  /telemetry/...   Vite dev proxy → same origin, no CORS
    ▼
 FastAPI (:8000, 1 worker)
-   routes ── service (write lock, health) ── repository (SQL)
+   routes ── service (health) ── repository (SQL)
                     │
                     └── health.py  (pure: thresholds + evaluate)
    │
    ▼
-SQLite :memory:   one shared connection (StaticPool)
+SQLite :memory:   one shared connection (StaticPool), behind DB_LOCK
    telemetry  UNIQUE(satellite_id, timestamp), INDEX(status)
 ```
 
 - **Paths are the brief's, with no `/api` prefix:** `/telemetry`, `/telemetry/{id}`. The SPA only has `/`, so the routes don't clash. In Docker, nginx serves the built frontend and proxies `/telemetry` the same way Vite does in development.
 - **One shared in-memory connection.** A plain `sqlite://` URL gives every new connection its own empty database. `StaticPool` with `check_same_thread=False` makes every request use the one connection, which is what "persists during runtime" (R12) needs.
-- **One worker, by design.** Each process would get its own in-memory database, so `--workers 2` would split the data. The Dockerfile and README pin a single worker.
+- **One worker, by design.** Each process would get its own in-memory database, so `--workers 2` would split the data. The Dockerfile pins a single worker.
 
 **Backend layout:**
 
@@ -43,7 +43,7 @@ SQLite :memory:   one shared connection (StaticPool)
 |---|---|
 | `health.py` | `THRESHOLDS` table (from A1b) and `evaluate()`. No I/O, so it's tested in isolation. |
 | `schemas.py` | Pydantic request and response models: camelCase aliases and the validation in R4. |
-| `service.py` | The write path: lock, find previous reading, evaluate, compare status, insert. Used by both the POST route and the seed. |
+| `service.py` | The write path: find previous reading, evaluate, compare status, insert. Callers must hold `DB_LOCK`. Used by both the POST route and the seed. |
 | `repository.py` | SQL only: list with filter, sort and page; previous reading; insert; delete. |
 | `routers/telemetry.py` | HTTP layer: maps exceptions to status codes. |
 | `seed.py` | Generates the R30 readings and calls `service.create_reading`. |
@@ -100,7 +100,7 @@ The "previous reading" is the same satellite's latest reading with a strictly ea
 ```
 POST /telemetry
   Pydantic validation ─────────────────────────────► 422 (field errors)
-  with WRITE_LOCK:
+  with DB_LOCK:   # held for the whole request
       prev   = repository.previous(satellite_id, timestamp)
       health = evaluate(measurements, prev.point_health if prev else None)
       if body.status != health.status ─────────────► 422 (loc: body.status)
@@ -108,7 +108,7 @@ POST /telemetry
   ──────────────────────────────────────────────────► 201 reading
 ```
 
-The lock makes "read previous → evaluate → insert" atomic. Without it, two readings for one satellite could both evaluate against the same previous reading. Deletes take the same lock. Reads don't need it.
+`DB_LOCK` lives in `db.py`. Every request that uses a session holds it for the whole request through `SessionDep`, reads included. There's one shared connection, so a read's rollback could undo another request's write. Holding the lock for the whole request also makes "read previous → evaluate → insert" atomic. Without it, two readings for one satellite could both evaluate against the same previous reading. `/health` uses no session, so it takes no lock.
 
 ### API
 
@@ -181,7 +181,7 @@ App
 
 | Option | Pros | Cons |
 |---|---|---|
-| **SQLite `:memory:` + StaticPool** | Matches the brief's "in-memory". The unique constraint enforces duplicates, and SQL handles filtering, sorting and paging. Moving to a file or Postgres is a URL change. | All requests share one connection, so writes need a lock. More than one worker splits the data. |
+| **SQLite `:memory:` + StaticPool** | Matches the brief's "in-memory". The unique constraint enforces duplicates, and SQL handles filtering, sorting and paging. Moving to a file or Postgres is a URL change. | All requests share one connection, so every request needs the lock. More than one worker splits the data. |
 | Python list | No dependencies at all. | Uniqueness, filtering, sorting, paging and locking would all be written by hand, and tested by hand. |
 
 **Who decides `status` (R3, R8, R9)**
@@ -206,15 +206,15 @@ App
 
 ## Cross-cutting concerns
 
-- **Security:** there's no auth (A8), so anyone who can reach the API can delete. Write routes share one `require_operator` dependency, which does nothing today; real auth replaces that one function. All input is validated with strict types. There's no CORS, because the browser only talks to its own origin. There are no secrets; `.env.example` holds only `SEED_DATA`.
+- **Security:** there's no auth (A8), so anyone who can reach the API can add or delete. There's no auth hook in the code. If auth is added later, it goes in as a FastAPI dependency on the write routes (`POST /telemetry` and `DELETE /telemetry/{id}`). All input is validated with strict types. There's no CORS, because the browser only talks to its own origin. There are no secrets; `.env.example` holds only `SEED_DATA`.
 - **Privacy:** no personal data. Satellite IDs and measurements only.
 - **Observability:**
-  - Every write logs one structured line: `id`, `satelliteId`, `status`, and any point whose health changed from the previous reading.
-  - Every 409 and 422 on a write is logged at INFO.
+  - A create logs one line at INFO: `id`, satellite ID, `status`, and every point that isn't healthy. A delete logs `id` and satellite ID.
+  - Rejected requests (422, 409, 404) aren't logged by the app, only returned to the client. Under uvicorn, its access log records each request with its status code.
   - `GET /health` backs the container healthcheck.
   - Next I'd add request metrics and a count of readings per status.
 - **Performance and scale:**
-  - **Now:** about 200 rows plus hand entry, so every query is trivial. The single write lock is the bottleneck, and it's fine at human speed.
+  - **Now:** about 200 rows plus hand entry, so every query is trivial. The single `DB_LOCK` is the bottleneck, since every request takes it, and it's fine at human speed.
   - **At 10×–100× (ingest rather than people):** move to Postgres and swap the global lock for a per-satellite advisory lock. Use keyset pagination on `(timestamp, id)` instead of `OFFSET`, and add indexes on the sort columns.
 - **Time:** UTC end to end. Only `Z` timestamps are accepted (A4). They're stored as UTC, returned with `Z`, and every time in the UI is labelled UTC.
 
@@ -237,8 +237,8 @@ App
 
 | Risk | Mitigation |
 |---|---|
-| Two POSTs for one satellite evaluate against the same previous reading, or both insert a duplicate | `WRITE_LOCK` around read → evaluate → insert, plus `UNIQUE(satellite_id, timestamp)` as a backstop. The threaded test above proves it. |
-| Someone runs more than one worker and the data splits across processes | Single worker pinned in the Dockerfile and README, and a log line at startup. Moving to Postgres removes the problem. |
+| Two POSTs for one satellite evaluate against the same previous reading, or both insert a duplicate | `DB_LOCK` held for the whole request, so read → evaluate → insert is atomic, plus `UNIQUE(satellite_id, timestamp)` as a backstop. The threaded test above proves it. |
+| Someone runs more than one worker and the data splits across processes | Single worker set with `--workers 1` in the Dockerfile's run command, plus the one-worker warning in this doc. Moving to Postgres removes the problem. |
 | Health thresholds are wrong (they came from general LEO figures) | All in one `THRESHOLDS` table, the browser has no copy, and the tests name each boundary, so changing a value is one line plus its tests. |
 | Solar output is about 0 W in eclipse, so every eclipse shows as a warning | Known and accepted for now. The next step is the expected-vs-actual power ratio that A1b already mentions. |
 | A backdated reading makes later readings' stored health out of date | By design (A3: immutable). Documented in the README. A recalculation job is listed under next steps if ops needs it. |
