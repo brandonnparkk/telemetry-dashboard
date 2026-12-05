@@ -6,7 +6,7 @@
 
 A REST API and a React dashboard for viewing, filtering, adding and deleting satellite telemetry readings. Operators use it to see which satellites need attention. Two decisions shape everything:
 
-- **The server owns health.** One pure Python function works out each data point's health and the satellite's status, with hysteresis so values near a boundary don't flap. The API rejects a reading whose `status` disagrees with that function, and the form asks the API for the status instead of working it out itself.
+- **The server owns health.** One pure Python function works out each data point's health and the satellite's status, with hysteresis(hysteresis is a design pattern where a system's state or output depends on both its current input and its recent history—most commonly implemented as dual thresholds (a deadband) to stop noisy signals from causing rapid toggling) so values near a boundary don't flap. The API rejects a reading whose `status` disagrees with that function, and the form asks the API for the status instead of working it out itself.
 - **The store is SQLite in memory, behind one process-wide write lock.** That gives the brief's in-memory storage plus a unique constraint, SQL sorting and an atomic "read the previous reading, then insert" step.
 
 Built with FastAPI, SQLModel and SQLite on the backend, and React 19, TypeScript, Vite and Tailwind on the frontend.
