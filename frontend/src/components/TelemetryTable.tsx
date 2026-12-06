@@ -7,6 +7,7 @@ import type {
 import { formatNumber, formatUtc } from '../lib/format'
 import { HEALTH_STYLE } from './health'
 import { StatusBadge } from './StatusBadge'
+import { DeleteButton } from './DeleteButton'
 
 // R16: the nine columns, in order. Every column the API can sort by is sortable
 const MEASUREMENT_COLUMNS: { field: MeasurementField; label: string }[] = [
@@ -23,6 +24,7 @@ type TelemetryTableProps = {
   sort: SortField
   order: SortOrder
   onSort: (field: SortField) => void
+  onDelete: (id: string) => Promise<void>
   emptyMessage: string
 }
 
@@ -79,6 +81,9 @@ function TableHead({ sort, order, onSort }: TableHeadProps) {
           Health Status
         </th>
         {MEASUREMENT_COLUMNS.map((col) => header(col.field, col.label))}
+        <th scope="col" className="px-3 py-2">
+          <span className="sr-only">Actions</span>
+        </th>
       </tr>
     </thead>
   )
@@ -87,14 +92,15 @@ function TableHead({ sort, order, onSort }: TableHeadProps) {
 type TableBodyProps = {
   items: Reading[]
   emptyMessage: string
+  onDelete: (id: string) => Promise<void>
 }
 
-function TableBody({ items, emptyMessage }: TableBodyProps) {
+function TableBody({ items, emptyMessage, onDelete }: TableBodyProps) {
   return (
     <tbody className="divide-y divide-slate-100">
       {items.length === 0 && (
         <tr>
-          <td colSpan={9} className="px-3 py-8 text-center text-slate-500">
+          <td colSpan={10} className="px-3 py-8 text-center text-slate-500">
             {emptyMessage}
           </td>
         </tr>
@@ -130,6 +136,9 @@ function TableBody({ items, emptyMessage }: TableBodyProps) {
               </td>
             )
           })}
+          <td className="px-3 py-2 text-right whitespace-nowrap">
+            <DeleteButton reading={r} onDelete={onDelete} />
+          </td>
         </tr>
       ))}
     </tbody>
@@ -141,6 +150,7 @@ export function TelemetryTable({
   sort,
   order,
   onSort,
+  onDelete,
   emptyMessage,
 }: TelemetryTableProps) {
   return (
@@ -148,7 +158,11 @@ export function TelemetryTable({
     <div className="relative overflow-x-auto rounded-md border border-slate-200">
       <table className="min-w-full divide-y divide-slate-200 text-sm">
         <TableHead sort={sort} order={order} onSort={onSort} />
-        <TableBody items={items} emptyMessage={emptyMessage} />
+        <TableBody
+          items={items}
+          emptyMessage={emptyMessage}
+          onDelete={onDelete}
+        />
       </table>
     </div>
   )
