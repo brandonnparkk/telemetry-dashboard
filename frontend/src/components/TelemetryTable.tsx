@@ -72,13 +72,13 @@ function TableHead({ sort, order, onSort }: TableHeadProps) {
           Satellite ID
         </th>
         {header('timestamp', 'Timestamp (UTC)')}
-        {MEASUREMENT_COLUMNS.map((col) => header(col.field, col.label))}
         <th
           scope="col"
           className="px-3 py-2 text-left font-medium whitespace-nowrap"
         >
           Health Status
         </th>
+        {MEASUREMENT_COLUMNS.map((col) => header(col.field, col.label))}
       </tr>
     </thead>
   )
@@ -107,6 +107,9 @@ function TableBody({ items, emptyMessage }: TableBodyProps) {
           <td className="px-3 py-2 whitespace-nowrap tabular-nums">
             {formatUtc(r.timestamp)}
           </td>
+          <td className="px-3 py-2">
+            <StatusBadge status={r.status} />
+          </td>
           {MEASUREMENT_COLUMNS.map(({ field }) => {
             const health = r.pointHealth[field]
             const flagged = health !== 'healthy'
@@ -127,9 +130,6 @@ function TableBody({ items, emptyMessage }: TableBodyProps) {
               </td>
             )
           })}
-          <td className="px-3 py-2">
-            <StatusBadge status={r.status} />
-          </td>
         </tr>
       ))}
     </tbody>
