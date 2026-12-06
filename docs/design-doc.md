@@ -163,9 +163,9 @@ App
   - **404 on delete:** refetch quietly (R20).
 - **Status preview.** Once all six measurements pass the client checks, the form calls `/telemetry/evaluate`, debounced by 300 ms and with stale calls aborted. It shows the result as a read-only badge, and Submit sends that value. If another reading lands in between, the POST gets a 422 on `status`. The form then re-evaluates, shows the new status and asks the user to resubmit.
 - **Validation in the browser** (`validation.ts`) mirrors R4 so most mistakes never reach the network. The server is still the authority, and the browser never works out health itself, so the thresholds live in one place.
-- **Time input.** The form uses a `datetime-local` input with `step=1`, labelled UTC. The form adds a `Z` before sending, and the field defaults to the current UTC time.
+- **Time input.** The form uses a `datetime-local` input with `step=1`, labeled UTC. The form adds a `Z` before sending, and the field defaults to the current UTC time.
 - **Layout.** Tailwind. The form is one column on mobile and a grid on wider screens. The table sits in `overflow-x-auto`, so its 9 columns scroll sideways at 375 px (R21).
-- **Status colours.** Status badges and highlighted cells show colour, an icon and text together.
+- **Status colors.** Status badges and highlighted cells show color, an icon and text together.
 
 ### Seed data (R30)
 
@@ -216,7 +216,7 @@ App
 - **Performance and scale:**
   - **Now:** about 200 rows plus hand entry, so every query is trivial. The single `DB_LOCK` is the bottleneck, since every request takes it, and it's fine at human speed.
   - **At 10×–100× (ingest rather than people):** move to Postgres and swap the global lock for a per-satellite advisory lock. Use keyset pagination on `(timestamp, id)` instead of `OFFSET`, and add indexes on the sort columns.
-- **Time:** UTC end to end. Only `Z` timestamps are accepted (A4). They're stored as UTC, returned with `Z`, and every time in the UI is labelled UTC.
+- **Time:** UTC end to end. Only `Z` timestamps are accepted (A4). They're stored as UTC, returned with `Z`, and every time in the UI is labeled UTC.
 
 ## Testing and rollout
 
