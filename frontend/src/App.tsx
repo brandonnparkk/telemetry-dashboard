@@ -6,7 +6,7 @@ import { FilterBar } from './components/FilterBar'
 import { useTelemetry } from './hooks/useTelemetry'
 
 export default function App() {
-  const { state, setFilters, toggleSort, setOffset, reload } = useTelemetry()
+  const { state, setFilters, toggleSort, setOffset, reload, remove } = useTelemetry()
   const { query, items, total, phase, error } = state
   const filtered = Boolean(query.satelliteId || query.status)
 
@@ -37,6 +37,7 @@ export default function App() {
           sort={query.sort}
           order={query.order}
           onSort={toggleSort}
+          onDelete={remove}
           // R22: Says which kind of empty this is. Nothing while loading or failed.
           emptyMessage={
             phase !== 'idle' ? '' : filtered ? 'No readings match these filters' : 'No telemetry yet'
