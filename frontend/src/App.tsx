@@ -2,10 +2,11 @@ import { ErrorBanner } from './components/ErrorBanner'
 import { LoadingText } from './components/LoadingText'
 import { Pagination } from './components/Pagination'
 import { TelemetryTable } from './components/TelemetryTable'
+import { FilterBar } from './components/FilterBar'
 import { useTelemetry } from './hooks/useTelemetry'
 
 export default function App() {
-  const { state, toggleSort, setOffset, reload } = useTelemetry()
+  const { state, setFilters, toggleSort, setOffset, reload } = useTelemetry()
   const { query, items, total, phase, error } = state
   const filtered = Boolean(query.satelliteId || query.status)
 
@@ -23,6 +24,8 @@ export default function App() {
       </header>
 
       {phase === 'error' && error && <ErrorBanner message={error} onRetry={reload} />}
+
+      <FilterBar onApply={setFilters} />
 
       <section aria-label="Telemetry" className="space-y-4">
         {phase === 'loading' && (
