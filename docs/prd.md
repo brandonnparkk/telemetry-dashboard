@@ -2,7 +2,7 @@
 
 ## Problem
 
-Operators need a dashboard to view telemetry readings from a fleet of satellites. The dashboard needs to allow operators to filter by satellite_id and health_status, add new telemetry entries, and delete telemetry entries.
+Operators need a dashboard to view telemetry readings from a fleet of satellites. The dashboard needs to allow operators to filter by `satelliteId` and `status`, add new telemetry entries, and delete telemetry entries.
 
 ## Users
 
@@ -20,6 +20,7 @@ Operators need a dashboard to view telemetry readings from a fleet of satellites
 - 6. How would you handle duplicates in this system? [A5]
 - 7. How should telemetry data be displayed on the FE? [A7]
 - 8. Is there any auth in this system? [A8]
+- 9. Should `GET /telemetry` return a bare list, as the brief says, or a paged response? [A10]
 
 **Assumptions (A)** (in a real project I'd confirm these with the ops lead; for this assessment, these are decisions I made with reasoning explained):
 
@@ -44,9 +45,9 @@ Operators need a dashboard to view telemetry readings from a fleet of satellites
 - 6. **Default ordering**: Newest is first, `timestamp` descending, then `id` descending as the tie-breaker, so paging is stable.
 - 7. **Sorting happens on the server** (`sort=timestamp|altitude|velocity|batteryTemperature|solarPanelOutput|signalStrength|contactWindow`, `order=asc|desc`). With pagination, sorting in the browser would only sort the current page, which is wrong.
 - 8. **Identity:** there are no users and no auth. Anyone who can reach the API can add or delete. Real auth would sit in one FastAPI dependency on the write routes. For the sake of the scope of this project and timelines, I made this decision.
-- 9. **Seed Data:**: For the sake of showing values on load, instead of having to create records JIT. On startup the API loads about 200 readings across 5 satellites over the last 24 hours, so the dashboard isn't empty on first run. Tests turn this off (`SEED_DATA=false`).
+- 9. **Seed Data:**: For the sake of showing values on load, instead of having to create records JIT. On startup the API loads about 200 readings across 5 satellites over the last 24 hours, so the dashboard isn't empty on first run. `SEED_DATA=false` turns this off; tests start empty because they don't run the app's startup.
   - 9a. Indexes on (`satelliteId`, `timestamp`) and `status`.
-- 10. **Pagination is always on.** `GET /telemetry` returns `{ items, total, limit, offset }`, default `limit=50`, max 500. Unbounded "retrieve all" is a trap once data grows, and the frontend needs `total` to draw page controls. This changes the brief's "returns a list" shape, so it's an open question below.
+- 10. **Pagination is always on.** `GET /telemetry` returns `{ items, total, limit, offset }`, default `limit=50`, max 500. Unbounded "retrieve all" is a trap once data grows, and the frontend needs `total` to draw page controls. This changes the brief's "returns a list" shape, so it's an open question above (9).
 
 ## Requirements
 
@@ -67,7 +68,7 @@ Operators need a dashboard to view telemetry readings from a fleet of satellites
 | R11 | Delete a reading                 | P0       | **Given** an existing `id`, **when** `DELETE /telemetry/{id}`, **then** 204; a later GET of it returns 404 and it's gone from the list. Other readings' health doesn't change. Deleting an unknown or already deleted `id` returns 404 and changes nothing.                                                                                                                                                                                                                                                                               |
 | R12 | Data persists during runtime     | P0       | **Given** a running server, **when** one request creates a reading, **then** a separate later request sees it (proves every request shares the one in-memory DB). A restart wipes everything and reloads the seed data (R30).                                                                                                                                                                                                                                                                                                             |
 | R13 | Reject duplicate readings        | P1       | **Given** a reading for SAT-1 at time T, **when** another POST for SAT-1 at T arrives (in sequence or at the same moment), **then** exactly one is stored and the other gets 409 (A5).                                                                                                                                                                                                                                                                                                                                                    |
-| R14 | Pagination                       | P1       | **Given** 120 matching rows, **when** `limit=50&offset=100`, **then** 20 items return with `total: 120`. `limit` outside 1–500 or a negative `offset` returns 422. The response shape depends on the pagination assumption still marked "maybe add".                                                                                                                                                                                                                                                                                      |
+| R14 | Pagination                       | P1       | **Given** 120 matching rows, **when** `limit=50&offset=100`, **then** 20 items return with `total: 120`. `limit` outside 1–500 or a negative `offset` returns 422. Pagination is always on (A10): `limit` defaults to 50, `offset` to 0, and the response is `{ items, total, limit, offset }`.                                                                                                                                                                                                                                                                                      |
 | R15 | Sorting                          | P1       | **Given** readings, **when** `sort=altitude&order=asc`, **then** items return by altitude ascending, `id` as tie-breaker, across all pages (A7). Any `sort` other than `timestamp`, `altitude`, `velocity`, `batteryTemperature`, `solarPanelOutput`, `signalStrength` or `contactWindow` (camelCase, as in the API), or any `order` other than `asc` or `desc`, returns 422.                                                                                                                                                             |
 
 **Frontend: dashboard**
@@ -81,7 +82,7 @@ Operators need a dashboard to view telemetry readings from a fleet of satellites
 | R20 | Delete from the table           | P0       | **Given** a row, **when** the user clicks Delete and confirms, **then** the row disappears after the API returns 204. Cancelling the prompt sends nothing. A 404 refreshes the table without an error, since the row is already gone.                                                                                                                                                                                                                                                                                                                                                             |
 | R21 | Responsive layout               | P0       | **Given** a 375 px wide screen, **then** every control is reachable without zooming: the form stacks into one column and the table scrolls sideways inside its own container.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | R22 | Loading, empty and error states | P1       | A spinner shows while the list loads. An empty table says "No telemetry yet" or "No readings match these filters", whichever is true. If the API is unreachable, a banner says so with a Retry button. Failed adds and deletes show the API's message next to the action.                                                                                                                                                                                                                                                                                                                         |
-| R23 | Sort by column                  | P1       | **Given** the table, **when** the user clicks the Timestamp, Altitude or Velocity header, **then** it sorts by that column (server-side, R15); a second click flips the direction, and the header shows an arrow for the current direction.                                                                                                                                                                                                                                                                                                                                                       |
+| R23 | Sort by column                  | P1       | **Given** the table, **when** the user clicks the Timestamp, Altitude, Velocity, Battery temp, Solar output, Signal or Contact window header, **then** it sorts by that column (server-side, R15); a second click flips the direction, and the header shows an arrow for the current direction.                                                                                                                                                                                                                                                                                                                                                       |
 | R24 | Page controls                   | P1       | **Given** more rows than one page, **then** Previous / Next and "51–100 of 200" let the user page through; filters and sort are kept.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 **Delivery**
@@ -101,7 +102,7 @@ Operators need a dashboard to view telemetry readings from a fleet of satellites
 - Editing a reading. The brief has no update endpoint, and telemetry shouldn't be rewritten; delete and re-add instead.
 - Ingesting live telemetry from satellites or ground stations, streaming updates, or WebSockets. The seed data and the form stand in for ingest.
 - Charts or trend plots, bulk import or export (CSV), alerts or notifications.
-- A dropdown of known satellite IDs. The filter is a text box (exact match, case-insensitive).
+- A dropdown of known satellite IDs. The filter is a text box (exact match, case-sensitive).
 - A mock API for the app itself. The frontend talks to the real backend; component tests mock `fetch` instead.
 
 ## Constraints
@@ -115,5 +116,5 @@ Operators need a dashboard to view telemetry readings from a fleet of satellites
 
 - A fresh clone runs with `docker compose up`, or without Docker with `uv run fastapi dev` in `backend/` and `pnpm install && pnpm dev` in `frontend/`.
 - An operator can open the dashboard, filter to critical readings for one satellite, add a reading, see it in the table, and delete it.
-- Every P0 requirement maps to at least one automated test (see `test-plan.md`).
+- Every P0 requirement maps to at least one automated test
 - The validation rules (R4), the health rules (R5–R8) and the shared in-memory store (R12) are proven by tests, not just claimed.

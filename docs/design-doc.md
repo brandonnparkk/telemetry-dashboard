@@ -43,8 +43,8 @@ SQLite :memory:   one shared connection (StaticPool), behind DB_LOCK
 |---|---|
 | `health.py` | `THRESHOLDS` table (from A1b) and `evaluate()`. No I/O, so it's tested in isolation. |
 | `schemas.py` | Pydantic request and response models: camelCase aliases and the validation in R4. |
-| `service.py` | The write path: find previous reading, evaluate, compare status, insert. Callers must hold `DB_LOCK`. Used by both the POST route and the seed. |
-| `repository.py` | SQL only: list with filter, sort and page; previous reading; insert; delete. |
+| `service.py` | The write path: find previous reading, evaluate, compare status, insert; also delete. Callers must hold `DB_LOCK`. Used by both the POST route and the seed. |
+| `repository.py` | SQL only: list with filter, sort and page; previous reading; get by id. |
 | `routers/telemetry.py` | HTTP layer: maps exceptions to status codes. |
 | `seed.py` | Generates the R30 readings and calls `service.create_reading`. |
 
@@ -101,10 +101,10 @@ The "previous reading" is the same satellite's latest reading with a strictly ea
 POST /telemetry
   Pydantic validation ─────────────────────────────► 422 (field errors)
   with DB_LOCK:   # held for the whole request
-      prev   = repository.previous(satellite_id, timestamp)
+      prev   = repository.previous_reading(satellite_id, timestamp)
       health = evaluate(measurements, prev.point_health if prev else None)
       if body.status != health.status ─────────────► 422 (loc: body.status)
-      repository.insert(...) ── IntegrityError ────► 409
+      session.commit() ── IntegrityError ──────────► 409
   ──────────────────────────────────────────────────► 201 reading
 ```
 
@@ -133,7 +133,7 @@ All JSON, with camelCase field names. Times are ISO 8601 UTC and must end in `Z`
 **Status code choices:**
 - **A status mismatch returns 422, not 409** (R8). The fix is to change a field in the body, and 422 puts the error on `status` with the expected value in `msg`, so the form handles it like any other field error.
 - **A duplicate returns 409** (R13). The body is valid; it clashes with a stored reading.
-- **Deleting a missing reading returns 404, not 204** (R11). The client learns the reading was already gone, and the form treats that as success (R20).
+- **Deleting a missing reading returns 404, not 204** (R11). The client learns the reading was already gone, and the table's row Delete action treats that as success (R20).
 - **`/telemetry/evaluate` is a POST** even though it stores nothing. It takes a body of eight fields, which doesn't fit a query string. It's declared before `/telemetry/{id}`, and the routes can't collide: `id` is a UUID, so FastAPI rejects "evaluate" as an id with 422, and evaluate is a POST while `/telemetry/{id}` serves only GET and DELETE.
 - **`/health`** is for the Docker healthcheck. It isn't a requirement, and it reads nothing.
 
@@ -200,7 +200,7 @@ App
 | A per-satellite "current health" table | O(1) lookup. | It goes stale after a delete or a backdated insert, and it's a second source of truth. |
 | No hysteresis (bands only) | Stateless and trivial to test. | Doesn't stop flapping, which is the point of A1b. |
 
-**Pagination response shape (R14):** an envelope `{items, total, limit, offset}` rather than a bare array with an `X-Total-Count` header. The frontend needs `total` either way, and a body field is easier to see and test than a header. It changes the brief's "returns a list", so it stays linked to the pagination assumption marked "maybe add". If that's dropped, the header option costs one line.
+**Pagination response shape (R14):** an envelope `{items, total, limit, offset}` rather than a bare array with an `X-Total-Count` header. The frontend needs `total` either way, and a body field is easier to see and test than a header. It changes the brief's "returns a list", which assumption A10 (pagination is always on) records. If a bare array is ever required, the header option costs one line.
 
 **Frontend data layer:** `useReducer` in one hook rather than TanStack Query. The brief asks for React state management, the app has a single list, and refetching after a write is a few lines. TanStack Query is the first thing I'd add if there were a second list or polling.
 
@@ -222,7 +222,7 @@ App
 
 - **Testing (R25).**
   - **`health.py`:** table-driven unit tests for both edges of every zone for all six points (R5), every hysteresis transition (R6) and the status roll-up (R7). It's pure, so these run in milliseconds.
-  - **API:** pytest with `TestClient`. Each test builds its own in-memory engine with `SEED_DATA=false`, so there's no shared state between tests.
+  - **API:** pytest with `TestClient`. Each test builds its own in-memory engine and skips the app's lifespan, so nothing is seeded and there's no shared state between tests.
   - **The key correctness test** fires two POSTs for the same satellite and timestamp from threads at once, and asserts exactly one 201 and one 409 (R13).
   - **Seed check:** after seeding, every row re-evaluates to its stored health, and every status is present (R30).
   - **Frontend:** Vitest and React Testing Library with `fetch` mocked. They cover form validation, the status preview and the mismatch retry, cell highlighting, filters, delete, and the unreachable-API banner.
