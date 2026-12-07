@@ -1,4 +1,4 @@
-FROM python:3.13-slim
+FROM python:3.13.18-slim
 
 # uv from its official image, pinned to the version used locally (`uv --version`).
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
