@@ -1,0 +1,10 @@
+# The image only needs pyproject.toml, uv.lock and app/ (see Dockerfile).
+.venv
+.env
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+**/__pycache__
+**/*.pyc
+tests

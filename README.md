@@ -35,7 +35,7 @@ cp .env.example .env
 
 ## Quick start (frontend)
 
-Needs Node and pnpm (the version is pinned by `packageManager` in `package.json`; `corepack enable` picks it up). Start the API first, then from `frontend/`:
+Needs Node `^22.22.2`, `^24.15.0` or `>=26` (what jsdom and vitest require) and pnpm (the version is pinned by `packageManager` in `package.json`; `corepack enable` picks it up). Start the API first, then from `frontend/`:
 
 ```bash
 pnpm install
@@ -58,7 +58,8 @@ docker compose up --build
 - The API is also published at `http://localhost:8000` (docs at `/docs`). Stop a local `fastapi dev` first, or the port clashes.
 - The `web` image builds the frontend and serves it with nginx, which proxies `/telemetry` to the `api` service. Same origin, so no CORS.
 - `web` waits until the API's `/health` check passes.
-- The database is still in-memory: restarting the containers wipes added readings and reloads the seed data.
+- The database is still in-memory: restarting the containers wipes added readings and reloads the seed data (unless `SEED_DATA=false`).
+- `SEED_DATA=false docker compose up --build` starts with an empty database.
 - The API container runs one worker on purpose. Each process would get its own in-memory database, so a second worker would split the data.
 
 Stop with `docker compose down`.
@@ -250,4 +251,5 @@ React 19, TypeScript, Vite, Tailwind CSS v4, Vitest + React Testing Library, oxl
 
 - Filters and sort in the URL (R29).
 - A live demo deploy (R28): the static frontend on Vercel, with a rewrite that sends `/telemetry` to the API, and the API container on a host such as Fly.io or Render, with exactly one instance. The deploy notes are in the design doc: [Testing and rollout](docs/design-doc.md#testing-and-rollout).
+- A job that recalculates stored health for later readings after a backdated insert or a delete, if ops needs it. Stored health stays immutable by design (A3).
 - Further work is listed in the design doc: [What I'd do next](docs/design-doc.md#what-id-do-next).

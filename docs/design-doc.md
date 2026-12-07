@@ -1,6 +1,6 @@
 # Design: Satellite Telemetry Dashboard
 
-**Status:** Approved · **Author:** Brandon Park · **Last updated:** 2026-12-04 · **Requirements:** [prd.md](prd.md)
+**Status:** Approved · **Author:** Brandon Park · **Last updated:** 2026-12-06 · **Requirements:** [prd.md](prd.md)
 
 ## Overview
 
@@ -188,7 +188,7 @@ The form is hidden by default. The Add Reading toggle (`aria-expanded`, `aria-co
 
 | Option | Pros | Cons |
 |---|---|---|
-| **SQLite `:memory:` + StaticPool** | Matches the brief's "in-memory". The unique constraint enforces duplicates, and SQL handles filtering, sorting and paging. Moving to a file or Postgres is a URL change. | All requests share one connection, so every request needs the lock. More than one worker splits the data. |
+| **SQLite `:memory:` + StaticPool** | Matches the brief's "in-memory". The unique constraint enforces duplicates, and SQL handles filtering, sorting and paging. Moving to a SQLite file is a URL change. Postgres also needs a driver (e.g. psycopg), `make_engine` without its SQLite-only options (`check_same_thread`, `StaticPool`), and migrations, and the in-process lock and one-worker setup would change. | All requests share one connection, so every request needs the lock. More than one worker splits the data. |
 | Python list | No dependencies at all. | Uniqueness, filtering, sorting, paging and locking would all be written by hand, and tested by hand. |
 
 **Who decides `status` (R3, R8, R9)**
@@ -268,3 +268,4 @@ The form is hidden by default. The Add Reading toggle (`aria-expanded`, `aria-co
 4. Per-satellite trend charts for each data point, with the health bands shaded.
 5. Real auth on the write routes, plus an audit log of deletes.
 6. Filters and sort in the URL (R29), then a live demo deploy (R28).
+7. A job that recalculates stored health for later readings after a backdated insert or a delete, if ops needs it. Stored health stays immutable by design (A3).

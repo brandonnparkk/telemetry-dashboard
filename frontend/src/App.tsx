@@ -40,7 +40,7 @@ export default function App() {
       {showForm && (
         <section
           id="add-reading"
-          aria-label="Add reading"
+          aria-labelledby="add-reading-title"
           className="rounded-md border border-slate-200 p-4 sm:p-6"
         >
           <AddReadingForm onCreated={reload} />

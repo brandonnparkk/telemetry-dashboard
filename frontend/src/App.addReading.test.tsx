@@ -10,7 +10,7 @@ describe('add reading toggle', () => {
     render(<App />)
 
     expect(await screen.findByText('No telemetry yet')).toBeInTheDocument()
-    expect(screen.queryByRole('form', { name: 'Add reading' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Add reading' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Reading' })).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -20,7 +20,7 @@ describe('add reading toggle', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Add Reading' }))
 
-    expect(screen.getByRole('form', { name: 'Add reading' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Add reading' })).toBeInTheDocument()
     const toggle = screen.getByRole('button', { name: 'Close Form' })
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(toggle).toHaveAttribute('aria-controls', 'add-reading')
@@ -33,7 +33,7 @@ describe('add reading toggle', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add Reading' }))
     await userEvent.click(screen.getByRole('button', { name: 'Close Form' }))
 
-    expect(screen.queryByRole('form', { name: 'Add reading' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Add reading' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Reading' })).toHaveAttribute('aria-expanded', 'false')
   })
 })

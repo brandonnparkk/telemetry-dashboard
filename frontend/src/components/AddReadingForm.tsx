@@ -99,8 +99,8 @@ export function AddReadingForm({ onCreated }: AddReadingFormProps) {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Add reading" className="space-y-4">
-      <h2 className="text-lg font-semibold">Add reading</h2>
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <h2 id="add-reading-title" className="text-lg font-semibold">Add reading</h2>
 
       {/* R21: one column on phones, two from the sm breakpoint and up to be responsive */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
