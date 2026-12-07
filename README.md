@@ -2,9 +2,9 @@
 
 Operators view, filter, add and delete telemetry readings from a fleet of satellites. The server works out a health status for each reading (`healthy`, `warning` or `critical`) from its six data points.
 
-<!-- Screenshot: add a dashboard screenshot here once the frontend exists. -->
+![Satellite Telemetry Dashboard: readings table with health-highlighted cells, filters, and Add Reading button](docs/images/dashboard.png)
 
-Status: the backend API is done and tested. The React frontend and `docker compose` are not built yet (see [Frontend](#frontend-coming-soon) and [Docker Compose](#docker-compose-coming-soon)).
+Status: the backend API and the React dashboard are done and tested. `docker compose up --build` runs both (see [Docker Compose](#docker-compose)).
 
 ## Quick start (backend)
 
@@ -33,6 +33,19 @@ cp .env.example .env
 | `SEED_DATA` | `true` | `false` starts with an empty database. |
 | `DATABASE_URL` | `sqlite://` | In-memory SQLite. Data lasts until the server stops. |
 
+## Quick start (frontend)
+
+Needs Node and pnpm (the version is pinned by `packageManager` in `package.json`; `corepack enable` picks it up). Start the API first, then from `frontend/`:
+
+```bash
+pnpm install
+pnpm dev
+```
+
+- The dashboard runs at `http://localhost:5173`.
+- Vite proxies `/telemetry` to the API at `http://localhost:8000`, so the browser sees one origin and the API needs no CORS.
+- `pnpm build` type checks and writes the static bundle to `dist/`. `pnpm preview` serves it.
+
 ## Docker
 
 Backend image only:
@@ -46,11 +59,21 @@ The API is then at `http://localhost:8000`. Pass settings with `-e`, for example
 
 The container runs one worker on purpose. Each process would get its own in-memory database, so a second worker would split the data.
 
-Note: the image has not been verified with a local build in this environment yet.
+### Docker Compose
 
-### Docker Compose (coming soon)
+API and web app together (R27), from the repo root:
 
-> **Not built yet.** `docker compose up` will start the API and the web app together (R27). `compose.yml` doesn't exist yet; it comes with the frontend.
+```bash
+docker compose up --build
+```
+
+- The dashboard is at `http://localhost:8080`.
+- The API is also published at `http://localhost:8000` (docs at `/docs`). Stop a local `fastapi dev` first, or the port clashes.
+- The `web` image builds the frontend and serves it with nginx, which proxies `/telemetry` to the `api` service. Same origin, so no CORS.
+- `web` waits until the API's `/health` check passes.
+- The database is still in-memory: restarting the containers wipes added readings and reloads the seed data.
+
+Stop with `docker compose down`.
 
 ## Tests and lint
 
@@ -63,6 +86,16 @@ uv run ruff format --check .
 ```
 
 The suite has 75 tests (pytest counts each parametrized case). It covers every `/telemetry` route, the health rules (zone edges, hysteresis, roll-up), concurrent duplicate POSTs, and the seed. Each test uses its own empty in-memory database.
+
+From `frontend/`:
+
+```bash
+pnpm test
+pnpm exec tsc -b
+pnpm lint
+```
+
+Vitest + React Testing Library, 52 tests. They cover form validation and the status preview, point highlighting, filtering, deleting, the error banner and the API client. `fetch` is mocked, so the API doesn't need to run. The responsive layout (R21) has no automated test; it was checked by hand (see [Frontend](#frontend)).
 
 ## API
 
@@ -134,6 +167,22 @@ Rules that differ from a plain CRUD API:
 - A second reading for the same satellite and timestamp gets 409 (A5).
 - Numbers are strict: `"550"`, `true` and `NaN` are rejected. `altitude` and `velocity` must be above 0; `solarPanelOutput` and `contactWindow` must be 0 or more.
 
+### Changes from the brief
+
+The API keeps the brief's paths and its `satelliteId` and `status` query parameters, but changes its contract in these places. IDs point to [docs/prd.md](docs/prd.md) (A = assumption, R = requirement, OQ = open question).
+
+| Change | Reason | Backed by |
+|---|---|---|
+| `GET /telemetry` returns `{items, total, limit, offset}`, not a bare list. | An unbounded list breaks down as data grows, and the table needs `total` for its page controls. | A10, R14, OQ9 |
+| `GET /telemetry` adds optional `sort`, `order`, `limit` and `offset`. | Once results are paged, sorting has to happen on the server. | A7, R14, R15 |
+| `POST /telemetry` requires every data point chosen in A2 (some come from outside the brief), plus `status`. | Health is worked out from all six points, so none can be missing. | A2, R4 |
+| `status` must match the status the server calculates, or the POST gets 422 naming the expected value. | Stored status always follows the health rules, and a client with a wrong value finds out. | R7, R8 |
+| New route `POST /telemetry/evaluate` returns `{status, pointHealth}` and stores nothing. | Lets a client get the status to send before it POSTs. | R9 |
+| `timestamp` must be UTC ending in `Z`; `+00:00`, other offsets and no offset get 422. | One time zone for every reading, with no local-time or daylight-saving drift. | A4, R4, OQ5 |
+| Stricter numbers: measurements must be finite JSON numbers, and `solarPanelOutput` and `contactWindow` must be 0 or more. | A string or `NaN` can't be checked against the health ranges, and negative power or contact time is impossible. | R4 |
+| Each reading includes `pointHealth`, the health of every data point. | Shows which point caused the status. | A1b, R1, R3, OQ2 |
+| A second reading for the same satellite and timestamp gets 409. | Stops double-submitted readings; a unique constraint enforces it. | A5, R13, OQ6 |
+
 ## Health rules
 
 Each data point has a healthy range (inclusive) and a spread, from `backend/app/health.py`:
@@ -179,17 +228,38 @@ backend/
   tests/                 pytest suite
   Dockerfile
   pyproject.toml
+frontend/
+  src/
+    App.tsx              page: header, form toggle, filters, table, paging
+    api/                 fetch client, error parsing, types
+    hooks/               useTelemetry (list state), useStatusPreview
+    components/          table, filters, add form, delete, paging, banners
+    lib/                 formatting and form validation
+    test/                test setup and fetch mock
+  Dockerfile             build stage, then nginx
+  nginx.conf             serves the bundle, proxies /telemetry
+  vite.config.ts         dev proxy, test config
+compose.yml              api + web
 docs/
   prd.md                 requirements (R1–R30), assumptions
   design-doc.md          design
 ```
 
-## Frontend (coming soon)
+## Frontend
 
-> **Not built yet.** Planned: React with Vite, run with pnpm from `frontend/`. Run and test commands go here once it exists.
+React 19, TypeScript, Vite, Tailwind CSS v4, Vitest + React Testing Library, oxlint. It talks to the API only through `/telemetry`.
+
+- **Table** of readings, newest first, with a status badge (color, icon and text) (R16). Warning and critical cells are highlighted, so you can see which point caused the status (R17).
+- **Filters** by satellite ID and status; applying goes back to page 1, Clear shows everything (R18).
+- **Add form** behind the "Add Reading" button. Fields are checked inline before anything is sent. Once the measurements are valid, it calls `POST /telemetry/evaluate` and shows the status the server calculated, which is what Submit sends (R19). If another reading changed the status in between, the 422 triggers a recalculation and asks you to resubmit (R8). A 409 says the reading already exists.
+- **Delete** asks for confirmation first. A 404 just refreshes the table (R20).
+- **Responsive:** the form stacks into one column and the table scrolls sideways on narrow screens (R21). This is checked by hand, not by an automated test: on 2026-12-06, at a 375px-wide viewport against the Docker stack, the page didn't scroll sideways, the form was one column, the filters wrapped and the table scrolled inside its own bordered box.
+- **Loading, empty and error states:** a spinner, "No telemetry yet" or "No readings match these filters", and a banner with Retry when the API is unreachable (R22).
+- **Sort** by clicking a column header; a second click flips the direction (R23).
+- **Paging:** Previous / Next with "1–50 of 200", 50 rows per page; filters and sort are kept (R24).
 
 ## What's next
 
-- Build the frontend (R16–R24) and its tests.
-- Add `compose.yml` so `docker compose up` runs both services (R27).
+- Filters and sort in the URL (R29).
+- A live demo deploy (R28): the static frontend on Vercel, with a rewrite that sends `/telemetry` to the API, and the API container on a host such as Fly.io or Render, with exactly one instance. The deploy notes are in the design doc: [Testing and rollout](docs/design-doc.md#testing-and-rollout).
 - Further work is listed in the design doc: [What I'd do next](docs/design-doc.md#what-id-do-next).
