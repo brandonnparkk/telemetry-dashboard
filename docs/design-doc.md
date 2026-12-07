@@ -141,12 +141,19 @@ All JSON, with camelCase field names. Times are ISO 8601 UTC and must end in `Z`
 
 ```
 App
+├─ header             title, Reload Data button, Add Reading toggle (reads "Close Form" when open)
+├─ AddReadingForm     only while the toggle is open: fields, inline errors, calculated status preview, Submit (R19)
 ├─ ErrorBanner        API unreachable + Retry (R22)
 ├─ FilterBar          satellite ID text, status select, Apply / Clear (R18)
-├─ TelemetryTable     9 columns (R16), sortable headers (R23), health-highlighted cells (R17), Delete per row (R20)
-│  └─ Pagination      Prev / Next, "51–100 of 200" (R24)
-└─ AddReadingForm     fields, inline errors, calculated status preview, Submit (R19)
+└─ Telemetry section
+   ├─ LoadingText     "Loading telemetry…" while a request is in flight
+   ├─ TelemetryTable  9 data columns + Actions (R16), sortable headers (R23), health-highlighted cells (R17)
+   │  ├─ TableHead
+   │  └─ TableBody    DeleteButton per row (R20)
+   └─ Pagination      Previous / Next, "51–100 of 200" (R24)
 ```
+
+The form is hidden by default. The Add Reading toggle (`aria-expanded`, `aria-controls`) opens it in its own section right below the header, above the error banner and filters.
 
 - **State.** One `useTelemetry` hook built on `useReducer` holds:
   - the query: filters, sort, order and offset;
@@ -155,10 +162,10 @@ App
 
   Form fields are local `useState` in `AddReadingForm`. There's no Redux: the app has one list and one form.
 - **Fetching.** A change to the query fires one `GET` with an `AbortController`. If the user changes filters quickly, a slow, stale response can't overwrite a newer one.
-- **Freshness.** The list refreshes on load, after every write, and from a Refresh button. There's no polling, because live updates are a non-goal.
+- **Freshness.** The list refreshes on load, after every write, and from a Reload Data button. There's no polling, because live updates are a non-goal.
 - **After a write.**
   - **Add:** refetch the list instead of inserting the row in place. The server decides `status`, `pointHealth` and where the row sorts.
-  - **Delete:** refetch the list. If that empties the current page, step back one page.
+  - **Delete:** refetch the list. If that empties the current page, jump to the new last page, worked out from `total`. That can be more than one page back.
   - **409 on add:** show "already exists".
   - **404 on delete:** refetch quietly (R20).
 - **Status preview.** Once all six measurements pass the client checks, the form calls `/telemetry/evaluate`, debounced by 300 ms and with stale calls aborted. It shows the result as a read-only badge, and Submit sends that value. If another reading lands in between, the POST gets a 422 on `status`. The form then re-evaluates, shows the new status and asks the user to resubmit.
@@ -206,7 +213,7 @@ App
 
 ## Cross-cutting concerns
 
-- **Security:** there's no auth (A8), so anyone who can reach the API can add or delete. There's no auth hook in the code. If auth is added later, it goes in as a FastAPI dependency on the write routes (`POST /telemetry` and `DELETE /telemetry/{id}`). All input is validated with strict types. There's no CORS, because the browser only talks to its own origin. There are no secrets; `.env.example` holds only `SEED_DATA`.
+- **Security:** there's no auth (A8), so anyone who can reach the API can add or delete. There's no auth hook in the code. If auth is added later, it goes in as a FastAPI dependency on the write routes (`POST /telemetry` and `DELETE /telemetry/{id}`). All input is validated with strict types. There's no CORS, because the browser only talks to its own origin. There are no secrets; `.env.example` holds `SEED_DATA` and a commented-out `DATABASE_URL` (default: in-memory SQLite).
 - **Privacy:** no personal data. Satellite IDs and measurements only.
 - **Observability:**
   - A create logs one line at INFO: `id`, satellite ID, `status`, and every point that isn't healthy. A delete logs `id` and satellite ID.
@@ -221,12 +228,20 @@ App
 ## Testing and rollout
 
 - **Testing (R25).**
-  - **`health.py`:** table-driven unit tests for both edges of every zone for all six points (R5), every hysteresis transition (R6) and the status roll-up (R7). It's pure, so these run in milliseconds.
+  - **`health.py`:** table-driven unit tests for both edges of every zone for all six points (R5), the hysteresis transitions for altitude (R6) and the status roll-up (R7). It's pure, so these run in milliseconds.
   - **API:** pytest with `TestClient`. Each test builds its own in-memory engine and skips the app's lifespan, so nothing is seeded and there's no shared state between tests.
   - **The key correctness test** fires two POSTs for the same satellite and timestamp from threads at once, and asserts exactly one 201 and one 409 (R13).
   - **Seed check:** after seeding, every row re-evaluates to its stored health, and every status is present (R30).
   - **Frontend:** Vitest and React Testing Library with `fetch` mocked. They cover form validation, the status preview and the mismatch retry, cell highlighting, filters, delete, and the unreachable-API banner.
 - **Running it.** `docker compose up` starts both services (R27), or run `uv run fastapi dev` and `pnpm dev` without Docker. Both are in the README (R26).
+- **Next: live demo deploy (R28).** Design notes for the next step; nothing is deployed yet.
+  - **Frontend:** the static `pnpm build` output on Vercel or a similar static host.
+  - **API:** the existing `backend/Dockerfile` on a container host such as Fly.io or Render, with exactly one instance. The store is in-process SQLite and the image runs `--workers 1`, so a second instance would split the data.
+  - **Data:** the default `DATABASE_URL` is in-memory, so data resets on every restart or redeploy. Pointing it at a SQLite file on a persistent volume keeps it. Real persistence is the Postgres move under "If this shipped".
+  - **Same origin:** a Vercel rewrite sends `/telemetry` to the API host, the job nginx and the Vite proxy do locally. The client's relative `/telemetry` URLs and the no-CORS design stay as they are:
+    `{"rewrites": [{"source": "/telemetry/:path*", "destination": "https://<api-host>/telemetry/:path*"}]}`
+  - **Health:** the platform's health check hits `GET /health`.
+  - **Not decided:** auth (A8) before writes are public, and `SEED_DATA` on a public demo. Seeding runs on every start and isn't idempotent, so on a persistent volume each restart would add another batch.
 - **If this shipped:**
   - Postgres with Alembic migrations, so readings survive restarts.
   - CI running ruff, pytest, `tsc` and vitest.
