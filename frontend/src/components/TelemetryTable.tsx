@@ -157,6 +157,7 @@ export function TelemetryTable({
     // R21: the table scrolls sideways inside its own box for narrow screens, allows for responsiveness
     <div className="relative overflow-x-auto rounded-md border border-slate-200">
       <table className="min-w-full divide-y divide-slate-200 text-sm">
+        <caption className="sr-only">Telemetry readings</caption>
         <TableHead sort={sort} order={order} onSort={onSort} />
         <TableBody
           items={items}

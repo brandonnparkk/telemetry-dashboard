@@ -45,7 +45,7 @@ export function FilterBar({ onApply }: FilterBarProps) {
       <label className="flex flex-col gap-1 text-sm">
         Status
         {/* appearance-none hides the browser's arrow, which ignores padding and sits against the edge; we draw our own */}
-        <div className="relative">
+        <span className="relative block">
           <select
             name="status"
             value={status}
@@ -64,7 +64,7 @@ export function FilterBar({ onApply }: FilterBarProps) {
           >
             <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        </div>
+        </span>
       </label>
       <div className="flex gap-2">
         <button
