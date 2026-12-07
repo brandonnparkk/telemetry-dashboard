@@ -46,20 +46,7 @@ pnpm dev
 - Vite proxies `/telemetry` to the API at `http://localhost:8000`, so the browser sees one origin and the API needs no CORS.
 - `pnpm build` type checks and writes the static bundle to `dist/`. `pnpm preview` serves it.
 
-## Docker
-
-Backend image only:
-
-```bash
-docker build -t telemetry-api backend
-docker run --rm -p 8000:8000 telemetry-api
-```
-
-The API is then at `http://localhost:8000`. Pass settings with `-e`, for example `-e SEED_DATA=false`.
-
-The container runs one worker on purpose. Each process would get its own in-memory database, so a second worker would split the data.
-
-### Docker Compose
+## Docker Compose
 
 API and web app together (R27), from the repo root:
 
@@ -72,6 +59,7 @@ docker compose up --build
 - The `web` image builds the frontend and serves it with nginx, which proxies `/telemetry` to the `api` service. Same origin, so no CORS.
 - `web` waits until the API's `/health` check passes.
 - The database is still in-memory: restarting the containers wipes added readings and reloads the seed data.
+- The API container runs one worker on purpose. Each process would get its own in-memory database, so a second worker would split the data.
 
 Stop with `docker compose down`.
 
