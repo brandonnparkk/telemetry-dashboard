@@ -8,17 +8,18 @@ type FieldData = {
   name: FormField
   label: string
   type: 'text' | 'datetime-local' | 'number'
+  placeholder?: string // datetime-local ignores placeholder, so the timestamp has none
 }
 
 const FIELDS: FieldData[] = [
-  { name: 'satelliteId', label: 'Satellite ID', type: 'text' },
+  { name: 'satelliteId', label: 'Satellite ID', type: 'text', placeholder: 'e.g. SAT-001' },
   { name: 'timestamp', label: 'Timestamp (UTC)', type: 'datetime-local' },
-  { name: 'altitude', label: 'Altitude (km)', type: 'number' },
-  { name: 'velocity', label: 'Velocity (km/s)', type: 'number' },
-  { name: 'batteryTemperature', label: 'Battery temp (°C)', type: 'number' },
-  { name: 'solarPanelOutput', label: 'Solar output (W)', type: 'number' },
-  { name: 'signalStrength', label: 'Signal (dBm)', type: 'number' },
-  { name: 'contactWindow', label: 'Contact window (min)', type: 'number' },
+  { name: 'altitude', label: 'Altitude (km)', type: 'number', placeholder: 'e.g. 550' },
+  { name: 'velocity', label: 'Velocity (km/s)', type: 'number', placeholder: 'e.g. 7.6' },
+  { name: 'batteryTemperature', label: 'Battery temp (°C)', type: 'number', placeholder: 'e.g. 20' },
+  { name: 'solarPanelOutput', label: 'Solar output (W)', type: 'number', placeholder: 'e.g. 1200' },
+  { name: 'signalStrength', label: 'Signal (dBm)', type: 'number', placeholder: 'e.g. -95' },
+  { name: 'contactWindow', label: 'Contact window (min)', type: 'number', placeholder: 'e.g. 10' },
 ]
 
 // The browser's step check: 'any' allows decimals (validate() has the real rules); 1 shows seconds
@@ -103,7 +104,7 @@ export function AddReadingForm({ onCreated }: AddReadingFormProps) {
 
       {/* R21: one column on phones, two from the sm breakpoint and up to be responsive */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {FIELDS.map(({ name, label, type }) => {
+        {FIELDS.map(({ name, label, type, placeholder }) => {
           const showClientError = touched[name] || submitted
           const clientError = showClientError ? errors[name] : undefined
           const message = serverErrors[name] ?? clientError
@@ -117,6 +118,7 @@ export function AddReadingForm({ onCreated }: AddReadingFormProps) {
                 name={name}
                 type={type}
                 step={STEP[type]}
+                placeholder={placeholder}
                 value={values[name]}
                 onChange={(e) => change(name, e.target.value)}
                 onBlur={() => setTouched((t) => ({ ...t, [name]: true }))}
